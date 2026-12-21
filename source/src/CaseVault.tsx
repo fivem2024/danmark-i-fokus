@@ -3,7 +3,7 @@ import {Lock,Unlock,FileText,FolderOpen,Plus,Search,Download,Trash2,ArrowLeft} f
 type Row={id:string;encrypted:string;person_id?:string;case_id?:string;has_file?:number;byte_size?:number;created_at:string};
 type Person={name:string;contact:string;context:string};type Case={title:string;status:string;description:string};type Entry={kind:string;title:string;note:string;filename?:string;mime?:string};
 type Item<T>=Row&{data:T};
-const kinds=["Journalistisk notat","Kildeoplysninger","Interviewoptagelse","Ikke-offentliggjort billede","Ikke-offentliggjort video","Aktindsigtsdokument","Researchmateriale","Upubliceret artikel","Andet"];
+const kinds=["Journalistiske noter","Kildeoplysninger","Interviewoptagelse","Ikke-offentliggjort billede","Ikke-offentliggjort video","Dokumenter fra aktindsigter","Researchmateriale","Upubliceret artikel","Andet"];
 const maxFile=5*1024*1024, enc=new TextEncoder(),dec=new TextDecoder();
 function b64(a:Uint8Array){let out="";for(let i=0;i<a.length;i+=16000)out+=String.fromCharCode(...a.subarray(i,i+16000));return btoa(out)}
 function unb64(s:string){return Uint8Array.from(atob(s),x=>x.charCodeAt(0))}
@@ -23,7 +23,7 @@ export default function CaseVault({api,token,onExpired}:{api:string;token:string
  useEffect(()=>{refreshConfig()},[api,token]);
  function lock(){setKey(null);setPeople([]);setCases([]);setEntries([]);setPerson(null);setActive(null);setSecret("");setRepeat("");setSearch("");setForm("");setFile(null);setPersonForm(emptyPerson);setCaseForm(emptyCase);setEntryForm(emptyEntry)}
  useEffect(()=>{if(!key)return;let timer:number;const reset=()=>{window.clearTimeout(timer);timer=window.setTimeout(lock,10*60*1000)};reset();window.addEventListener("pointerdown",reset);window.addEventListener("keydown",reset);return()=>{window.clearTimeout(timer);window.removeEventListener("pointerdown",reset);window.removeEventListener("keydown",reset)}},[key]);
- async function unpack<T>(k:CryptoKey,rows:Row[]){return Promise.all(rows.map(async row=>({...row,data:await unseal<T>(k,row.encrypted,row.id)})))}
+ async function unpack<T>(k:CryptoKey,rows:Row[]){return Promise.all(rows.map(async row=>{const data:any=await unseal<T>(k,row.encrypted,row.id);if(data.kind==="Journalistisk notat")data.kind="Journalistiske noter";if(data.kind==="Aktindsigtsdokument")data.kind="Dokumenter fra aktindsigter";return {...row,data:data as T}}))}
  async function loadPeople(k:CryptoKey){setPeople(await unpack<Person>(k,await request("people")))}
  async function openPerson(p:Item<Person>){if(!key)return;setPerson(p);setActive(null);setForm("");setEntries([]);setCases([]);await job(async()=>setCases(await unpack<Case>(key,await request("people/"+p.id+"/cases"))))}
  async function openCase(c:Item<Case>){if(!key)return;setActive(c);setForm("");setEntries([]);await job(async()=>setEntries(await unpack<Entry>(key,await request("cases/"+c.id+"/entries"))))}

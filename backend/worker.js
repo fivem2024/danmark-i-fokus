@@ -1,3 +1,4 @@
+import {teamVault} from "./team-vault.js";
 import {caseVault} from "./case-vault.js";
 // Danmark i Fokus editorial backend. Requires D1 binding DB and secret OWNER_SETUP_CODE.
 const FRONTEND = "https://fivem2024.github.io";
@@ -72,6 +73,7 @@ async function route(req,env){
  await db.prepare("DELETE FROM attempts WHERE id=?").bind("user:"+await digest(username)).run();await db.prepare("DELETE FROM sessions WHERE expires_at<=?").bind(Date.now()).run();return json(await makeSession(db,u));
  }
  const u=await session(req,db);
+ if(p.startsWith("/api/team-vault/"))return teamVault(req,env,u);
  if(p.startsWith("/api/vault/"))return caseVault(req,env,u);
  if(method==="GET"&&p==="/api/me")return json(userShape(u));
  if(method==="POST"&&p==="/api/logout"){await db.prepare("DELETE FROM sessions WHERE token_hash=?").bind(await digest(u.token)).run();return json({ok:true})}
