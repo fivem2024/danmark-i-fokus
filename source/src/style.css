@@ -19,3 +19,10 @@
 [data-theme=dark] .status{background:#384355;color:#e5e9f0}[data-theme=dark] .status.published{background:#183c2b;color:#b5edc7}
 [data-theme=dark] .picture{background:#293646}[data-theme=dark] .image-placeholder{color:#b4bdc9}[data-theme=dark] .lead:hover,[data-theme=dark] .story:hover{box-shadow:0 5px 16px #0005}
 @media(max-width:520px){.theme-toggle span{display:none}.topinner>div{gap:9px}.about h2{font-size:23px}.about h2.about-intro{font-size:21px}}
+/* Supplied logo: trim only transparent space in the layout, keeping the image unchanged. */
+.logo-lockup{position:relative;display:block;width:clamp(250px,40vw,425px);height:68px;flex-shrink:1;overflow:hidden;padding:0;line-height:1;text-align:left;background:#fff;border-radius:4px}
+.logo-lockup img{display:block;position:absolute;left:50%;top:50%;width:100%;height:auto;max-width:none;transform:translate(-50%,-50%);pointer-events:none}
+.footer-brand.logo-lockup{width:min(100%,320px);height:54px}
+[data-theme=dark] .logo-lockup{background:#fff}
+@media(max-width:850px){.logo-lockup{width:clamp(230px,48vw,365px);height:62px}}
+@media(max-width:520px){.brandline .logo-lockup{width:min(69vw,300px);height:clamp(38px,12vw,52px)}.footer-brand.logo-lockup{width:min(100%,290px);height:50px}}
