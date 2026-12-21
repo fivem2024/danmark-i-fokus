@@ -9,6 +9,12 @@
       "database_name": "danmark-i-fokus",
       "database_id": "5c174788-3956-4b1d-9808-c2f4d726083a",
       "jurisdiction": "eu"
+    },
+    {
+      "binding": "CASE_DB",
+      "database_name": "danmark-i-fokus-sagsarkiv",
+      "database_id": "8798126c-c7ee-479c-8a78-b9d8c45d5d20",
+      "jurisdiction": "eu"
     }
   ]
 }

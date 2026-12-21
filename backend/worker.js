@@ -1,3 +1,4 @@
+import {caseVault} from "./case-vault.js";
 // Danmark i Fokus editorial backend. Requires D1 binding DB and secret OWNER_SETUP_CODE.
 const FRONTEND = "https://fivem2024.github.io";
 const MAX_PASSWORD = 128;
@@ -71,6 +72,7 @@ async function route(req,env){
  await db.prepare("DELETE FROM attempts WHERE id=?").bind("user:"+await digest(username)).run();await db.prepare("DELETE FROM sessions WHERE expires_at<=?").bind(Date.now()).run();return json(await makeSession(db,u));
  }
  const u=await session(req,db);
+ if(p.startsWith("/api/vault/"))return caseVault(req,env,u);
  if(method==="GET"&&p==="/api/me")return json(userShape(u));
  if(method==="POST"&&p==="/api/logout"){await db.prepare("DELETE FROM sessions WHERE token_hash=?").bind(await digest(u.token)).run();return json({ok:true})}
  if(method==="GET"&&p==="/api/staff"){requireOk(u.role==="owner",403,"Kun ejeren kan administrere medarbejdere.");const rows=await db.prepare("SELECT id,username,name,role,active,created_at FROM users ORDER BY role DESC,name").all();return json(rows.results.map(userShape))}
@@ -98,7 +100,7 @@ async function route(req,env){
  return json({error:"Ikke fundet."},404);
 }
 export default {async fetch(req,env){
- const origin=req.headers.get("Origin");const headers={"Access-Control-Allow-Origin":FRONTEND,"Access-Control-Allow-Methods":"GET,POST,PATCH,DELETE,OPTIONS","Access-Control-Allow-Headers":"Content-Type,Authorization","Access-Control-Max-Age":"600","Vary":"Origin","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"};
+ const origin=req.headers.get("Origin");const headers={"Access-Control-Allow-Origin":FRONTEND,"Access-Control-Allow-Methods":"GET,POST,PUT,PATCH,DELETE,OPTIONS","Access-Control-Allow-Headers":"Content-Type,Authorization","Access-Control-Max-Age":"600","Vary":"Origin","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"};
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers});
  if(origin&&origin!==FRONTEND)return new Response("Forbidden",{status:403,headers});
  try{const response=await route(req,env);for(const [k,v] of Object.entries(headers))response.headers.set(k,v);return response}catch(e){const response=json({error:e instanceof HttpError?e.message:"En serverfejl opstod. Prøv igen senere."},e.status||500);for(const [k,v] of Object.entries(headers))response.headers.set(k,v);return response}
