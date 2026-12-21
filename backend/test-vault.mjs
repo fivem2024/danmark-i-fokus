@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import {caseVault} from './case-vault.js';
 const sqlite=new DatabaseSync(':memory:');
 class Stmt{constructor(q,a=[]){this.q=q;this.a=a}bind(...a){return new Stmt(this.q,a)}async run(){return sqlite.prepare(this.q).run(...this.a)}async first(){return sqlite.prepare(this.q).get(...this.a)||null}async all(){return {results:sqlite.prepare(this.q).all(...this.a)}}}
-const store=new Map(),env={CASE_DB:{prepare:q=>new Stmt(q),batch:async s=>Promise.all(s.map(q=>q.run()))},CASE_FILES:{put:async(k,b)=>store.set(k,b),get:async k=>store.has(k)?{body:store.get(k)}:null,delete:async k=>store.delete(k)}};
+const env={CASE_DB:{prepare:q=>new Stmt(q),batch:async s=>{sqlite.exec('BEGIN');try{const result=[];for(const q of s)result.push(await q.run());sqlite.exec('COMMIT');return result}catch(e){sqlite.exec('ROLLBACK');throw e}}}};
 const owner={role:'owner'},editor={role:'editor'};
 const person=crypto.randomUUID(),other=crypto.randomUUID(),c=crypto.randomUUID(),c2=crypto.randomUUID(),entry=crypto.randomUUID(),encrypted=Buffer.alloc(64,5).toString('base64');
-async function req(path,method='GET',body,role=owner){return caseVault(new Request('https://test.invalid/api/vault/'+path,{method,headers:body instanceof ArrayBuffer?{'Content-Length':String(body.byteLength)}:{'Content-Type':'application/json'},body:body===undefined?undefined:body instanceof ArrayBuffer?body:JSON.stringify(body)}),env,role)}
+async function req(path,method='GET',body,role=owner){return caseVault(new Request('https://test.invalid/api/vault/'+path,{method,headers:typeof body==='string'?{'Content-Length':String(body.length)}:{'Content-Type':'application/json'},body:body===undefined?undefined:typeof body==='string'?body:JSON.stringify(body)}),env,role)}
 assert.equal((await req('config','GET',undefined,editor)).status,403);
 assert.equal((await req('people')).status,409);
 assert.equal((await req('config','POST',{salt:Buffer.alloc(16).toString('base64'),verifier:encrypted})).status,201);
@@ -17,11 +17,23 @@ assert.equal((await req('people/'+other+'/cases','POST',{id:c2,encrypted})).stat
 assert.equal((await (await req('people/'+person+'/cases')).json()).length,1);
 assert.equal((await req('cases/'+c+'/entries','POST',{id:entry,encrypted})).status,201);
 assert.equal((await (await req('cases/'+c2+'/entries')).json()).length,0);
-const bytes=new Uint8Array(64).fill(7).buffer,path='cases/'+c+'/entries/'+entry+'/file';
-assert.equal((await req(path,'PUT',bytes)).status,200);
-assert.deepEqual(new Uint8Array(await (await req(path)).arrayBuffer()),new Uint8Array(bytes));
-assert.equal((await req('cases/'+c2+'/entries/'+entry+'/file')).status,404);
+const bytes=Buffer.alloc(2*1024*1024+28,7),payload=bytes.toString('base64'),path='cases/'+c+'/entries/'+entry+'/file-d1';
+assert.equal((await req(path,'PUT',payload)).status,200);
+assert.equal(await (await req(path)).text(),payload);
+assert.ok(sqlite.prepare('SELECT count(*) AS n FROM vault_file_parts').get().n>1);
+assert.equal((await req(path,'PUT',payload)).status,409);
+assert.equal((await req('cases/'+c2+'/entries/'+entry+'/file-d1')).status,404);
 assert.equal((await req(path,'GET',undefined,editor)).status,403);
+assert.equal((await req(path,'PUT',payload,editor)).status,403);
+const entry2=crypto.randomUUID(),path2='cases/'+c+'/entries/'+entry2+'/file-d1';
+assert.equal((await req('cases/'+c+'/entries','POST',{id:entry2,encrypted})).status,201);
+assert.equal((await req(path2,'PUT','X'.repeat(7_500_000))).status,413);
+assert.equal((await req(path2,'PUT','?'.repeat(40))).status,400);
+sqlite.prepare('UPDATE vault_entries SET byte_size=? WHERE id=?').run(209715200,entry);
+assert.equal((await req(path2,'PUT',payload)).status,413);
+assert.equal(sqlite.prepare('SELECT count(*) AS n FROM vault_file_parts WHERE entry_id=?').get(entry2).n,0);
 assert.equal((await req('cases/'+c+'/entries/'+entry,'DELETE')).status,200);
-assert.equal(store.size,0);
-console.log('PASS: owner-only, setup lock, distinct people/cases, private attachment access, deletion.');
+assert.equal((await req(path)).status,404);
+assert.equal(sqlite.prepare('SELECT count(*) AS n FROM vault_file_parts').get().n,0);
+assert.equal((await req(path2,'PUT',payload)).status,200);
+console.log('PASS: owner-only, setup lock, distinct cases, multipart D1 upload/download, size and quota enforcement, transaction rollback, deletion.');
