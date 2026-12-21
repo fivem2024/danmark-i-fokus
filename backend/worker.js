@@ -50,6 +50,12 @@ async function route(req,env){
  requireOk(db,503,"Databasen er ikke tilsluttet.");
  if(method==="GET"&&p==="/api/articles"){const result=await db.prepare("SELECT "+fields+" FROM articles WHERE status='published' ORDER BY published_at DESC LIMIT 500").all();return json(result.results)}
  if(method==="GET"&&p==="/api/setup-status"){const owner=await db.prepare("SELECT id FROM users WHERE role='owner'").first();return json({configured:!!owner})}
+ // Public portraits are only served for an actually published article.
+ if(method==="GET"&&/^\/api\/article-avatar\/[a-zA-Z0-9_-]{1,64}$/.test(p)){
+  const id=p.split("/").pop();
+  let pic;try{pic=await db.prepare("SELECT pr.data FROM author_profiles pr JOIN articles a ON a.user_id=pr.user_id WHERE a.id=? AND a.status='published' LIMIT 1").bind(id).first()}catch(e){if(!String(e).includes("no such table"))throw e;}
+  requireOk(pic,404,"Intet profilbillede.");return new Response(unb64(pic.data),{headers:{"Content-Type":"image/jpeg","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
+ }
  if(method==="GET"&&/^\/api\/images\/[a-f0-9-]+$/.test(p)){
  const id=p.split("/").pop();
  let permitted=await db.prepare("SELECT i.data FROM images i JOIN articles a ON a.image=? WHERE i.id=? AND a.status='published' LIMIT 1").bind(url.origin+"/api/images/"+id,id).first();
@@ -75,6 +81,17 @@ async function route(req,env){
  const u=await session(req,db);
  if(p.startsWith("/api/team-vault/"))return teamVault(req,env,u);
  if(p.startsWith("/api/vault/"))return caseVault(req,env,u);
+ if(p==="/api/profile"&&["GET","POST","DELETE"].includes(method)){
+  await db.prepare("CREATE TABLE IF NOT EXISTS author_profiles (user_id TEXT PRIMARY KEY REFERENCES users(id),data TEXT NOT NULL,updated_at TEXT NOT NULL)").run();
+  if(method==="GET"){const row=await db.prepare("SELECT data FROM author_profiles WHERE user_id=?").bind(u.id).first();return json({image:row?"data:image/jpeg;base64,"+row.data:""});}
+  if(method==="DELETE"){await db.prepare("DELETE FROM author_profiles WHERE user_id=?").bind(u.id).run();return json({image:""});}
+  const d=await body(req);
+  requireOk(typeof d.data==="string"&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(d.data)&&d.data.length<=200000,400,"Vælg et gyldigt profilbillede under 145 KB.");
+  const data=d.data.split(",")[1];let bytes;try{bytes=unb64(data)}catch{throw new HttpError(400,"Ugyldigt billede.");}
+  requireOk(bytes.length>=4&&bytes[0]===255&&bytes[1]===216&&bytes[2]===255&&bytes[bytes.length-2]===255&&bytes[bytes.length-1]===217,400,"Ugyldigt JPEG-billede.");
+  await db.prepare("INSERT INTO author_profiles(user_id,data,updated_at) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET data=excluded.data,updated_at=excluded.updated_at").bind(u.id,data,new Date().toISOString()).run();
+  return json({image:"data:image/jpeg;base64,"+data});
+ }
  if(method==="GET"&&p==="/api/me")return json(userShape(u));
  if(method==="POST"&&p==="/api/logout"){await db.prepare("DELETE FROM sessions WHERE token_hash=?").bind(await digest(u.token)).run();return json({ok:true})}
  if(method==="GET"&&p==="/api/staff"){requireOk(u.role==="owner",403,"Kun ejeren kan administrere medarbejdere.");const rows=await db.prepare("SELECT id,username,name,role,active,created_at FROM users ORDER BY role DESC,name").all();return json(rows.results.map(userShape))}

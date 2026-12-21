@@ -13,9 +13,26 @@ const staff=await req('/api/staff','POST',{name:'Test editor',username:'editor',
 const login=await req('/api/login','POST',{username:'editor',password:'test-password-only-123'});assert.equal(login.status,200);const e=login.data.token;
 assert.equal((await req('/api/staff','GET',null,e)).status,403);
 assert.equal((await req('/api/staff','POST',{name:'no',username:'no',password:'test-password-only-123'},e)).status,403);
+const portrait='data:image/jpeg;base64,'+Buffer.from([255,216,255,1,255,217]).toString('base64');
+const otherPortrait='data:image/jpeg;base64,'+Buffer.from([255,216,255,2,255,217]).toString('base64');
+const avatar=(id)=>worker.fetch(new Request('https://api.example.test/api/article-avatar/'+id),env);
+assert.equal((await req('/api/profile')).status,401);
+assert.equal((await req('/api/profile','POST',{data:portrait})).status,401);
+assert.equal((await req('/api/profile','POST',{data:'invalid'},e)).status,400);
+assert.equal((await req('/api/profile','POST',{data:otherPortrait},t)).status,200);
+assert.equal((await req('/api/profile','POST',{data:portrait,user_id:owner.data.user?.id},e)).status,200);
+assert.equal((await req('/api/profile','GET',null,t)).data.image,otherPortrait);
+assert.equal((await req('/api/profile','GET',null,e)).data.image,portrait);
 const draft=await req('/api/editor/articles','POST',{title:'Test private draft',status:'draft'},e);assert.equal(draft.status,200);assert.equal((await req('/api/articles')).data.length,0);
+assert.equal((await avatar(draft.data.id)).status,404);
 const publish=await req('/api/editor/articles','POST',{...draft.data,summary:'Example',body:'Test',status:'published'},e);assert.equal(publish.status,200);assert.equal((await req('/api/articles')).data.length,1);
+const pic=await avatar(publish.data.id);assert.equal(pic.status,200);assert.equal(pic.headers.get('Content-Type'),'image/jpeg');assert.equal(Buffer.from(await pic.arrayBuffer()).toString('base64'),portrait.split(',')[1]);
+assert.equal((await req('/api/profile','DELETE',null,e)).status,200);
+assert.equal((await avatar(publish.data.id)).status,404);
+assert.equal((await req('/api/profile','GET',null,t)).data.image,otherPortrait);
 assert.equal((await req('/api/editor/articles','GET',null,t)).data.length,1);
 assert.equal((await req('/api/staff/'+staff.data.id,'PATCH',{active:false},t)).status,200);
 assert.equal((await req('/api/editor/articles','GET',null,e)).status,401);
 console.log('PASS: setup lock, anonymous denial, owner creates employees, editor cannot administer staff, draft private, publishing, deactivation revokes session');
+
+console.log('PASS: private profile settings, individual portraits, published-only access, avatar removal');
