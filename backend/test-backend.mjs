@@ -1,0 +1,21 @@
+import { DatabaseSync } from 'node:sqlite';
+import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+import worker from './worker.js';
+const sqlite=new DatabaseSync(':memory:');sqlite.exec(readFileSync('schema.sql','utf8'));
+class D1Stmt{constructor(sql,args=[]){this.sql=sql;this.args=args}bind(...args){return new D1Stmt(this.sql,args)}async run(){return sqlite.prepare(this.sql).run(...this.args)}async first(){return sqlite.prepare(this.sql).get(...this.args)||null}async all(){return {results:sqlite.prepare(this.sql).all(...this.args)}}}
+const env={DB:{prepare:q=>new D1Stmt(q),batch:async s=>Promise.all(s.map(q=>q.run()))},PASSWORD_PEPPER:'test-only-pepper-not-production-12345678',OWNER_SETUP_CODE:'test-only-setup-123456789123456'};
+async function req(path,method='GET',data=null,token=''){const r=await worker.fetch(new Request('https://api.example.test'+path,{method,headers:{Origin:'https://fivem2024.github.io','Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(data===null?{}:{body:JSON.stringify(data)})}),env);return {status:r.status,data:await r.json()}}
+const owner=await req('/api/setup','POST',{code:env.OWNER_SETUP_CODE,name:'Test owner',username:'owner',password:'test-password-only-123'});assert.equal(owner.status,201);const t=owner.data.token;
+assert.equal((await req('/api/setup','POST',{code:env.OWNER_SETUP_CODE,name:'Other',username:'other',password:'test-password-only-123'})).status,403);
+assert.equal((await req('/api/editor/articles','POST',{title:'No auth'})).status,401);
+const staff=await req('/api/staff','POST',{name:'Test editor',username:'editor',password:'test-password-only-123'},t);assert.equal(staff.status,201);
+const login=await req('/api/login','POST',{username:'editor',password:'test-password-only-123'});assert.equal(login.status,200);const e=login.data.token;
+assert.equal((await req('/api/staff','GET',null,e)).status,403);
+assert.equal((await req('/api/staff','POST',{name:'no',username:'no',password:'test-password-only-123'},e)).status,403);
+const draft=await req('/api/editor/articles','POST',{title:'Test private draft',status:'draft'},e);assert.equal(draft.status,200);assert.equal((await req('/api/articles')).data.length,0);
+const publish=await req('/api/editor/articles','POST',{...draft.data,summary:'Example',body:'Test',status:'published'},e);assert.equal(publish.status,200);assert.equal((await req('/api/articles')).data.length,1);
+assert.equal((await req('/api/editor/articles','GET',null,t)).data.length,1);
+assert.equal((await req('/api/staff/'+staff.data.id,'PATCH',{active:false},t)).status,200);
+assert.equal((await req('/api/editor/articles','GET',null,e)).status,401);
+console.log('PASS: setup lock, anonymous denial, owner creates employees, editor cannot administer staff, draft private, publishing, deactivation revokes session');
