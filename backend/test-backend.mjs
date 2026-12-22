@@ -36,3 +36,19 @@ assert.equal((await req('/api/editor/articles','GET',null,e)).status,401);
 console.log('PASS: setup lock, anonymous denial, owner creates employees, editor cannot administer staff, draft private, publishing, deactivation revokes session');
 
 console.log('PASS: private profile settings, individual portraits, published-only access, avatar removal');
+
+for(const origin of ['https://fivem2024.github.io','https://danmarkifokus.dk','https://www.danmarkifokus.dk']){
+ const preflight=await worker.fetch(new Request('https://api.example.test/api/login',{method:'OPTIONS',headers:{Origin:origin,'Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'authorization,content-type'}}),env);
+ assert.equal(preflight.status,204);assert.equal(preflight.headers.get('Access-Control-Allow-Origin'),origin);
+ const news=await worker.fetch(new Request('https://api.example.test/api/articles',{headers:{Origin:origin}}),env);
+ assert.equal(news.status,200);assert.equal(news.headers.get('Access-Control-Allow-Origin'),origin);
+ const me=await worker.fetch(new Request('https://api.example.test/api/me',{headers:{Origin:origin,Authorization:'Bearer '+t}}),env);
+ assert.equal(me.status,200);assert.equal(me.headers.get('Access-Control-Allow-Origin'),origin);
+}
+for(const origin of ['http://danmarkifokus.dk','https://danmarkifokus.dk.evil.example','null']){
+ for(const method of ['GET','OPTIONS']){
+  const denied=await worker.fetch(new Request('https://api.example.test/api/articles',{method,headers:{Origin:origin}}),env);
+  assert.equal(denied.status,403);assert.equal(denied.headers.get('Access-Control-Allow-Origin'),null);
+ }
+}
+console.log('PASS: existing and new HTTPS origins permitted; unrelated and insecure origins rejected');

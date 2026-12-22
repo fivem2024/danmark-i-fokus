@@ -1,7 +1,7 @@
 import {teamVault} from "./team-vault.js";
 import {caseVault} from "./case-vault.js";
 // Danmark i Fokus editorial backend. Requires D1 binding DB and secret OWNER_SETUP_CODE.
-const FRONTEND = "https://fivem2024.github.io";
+const FRONTENDS = new Set(["https://fivem2024.github.io", "https://danmarkifokus.dk", "https://www.danmarkifokus.dk"]);
 const MAX_PASSWORD = 128;
 const enc = new TextEncoder();
 const fields = "id,title,summary,body,category,region,image,credit,author,status,created_at AS createdAt,updated_at AS updatedAt,published_at AS publishedAt";
@@ -119,8 +119,8 @@ async function route(req,env){
  return json({error:"Ikke fundet."},404);
 }
 export default {async fetch(req,env){
- const origin=req.headers.get("Origin");const headers={"Access-Control-Allow-Origin":FRONTEND,"Access-Control-Allow-Methods":"GET,POST,PUT,PATCH,DELETE,OPTIONS","Access-Control-Allow-Headers":"Content-Type,Authorization","Access-Control-Max-Age":"600","Vary":"Origin","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"};
+ const origin=req.headers.get("Origin");const allowed=origin!==null&&FRONTENDS.has(origin);const headers={...(allowed?{"Access-Control-Allow-Origin":origin}:{}),"Access-Control-Allow-Methods":"GET,POST,PUT,PATCH,DELETE,OPTIONS","Access-Control-Allow-Headers":"Content-Type,Authorization","Access-Control-Max-Age":"600","Vary":"Origin","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"};
+ if(origin!==null&&!allowed)return new Response("Forbidden",{status:403,headers});
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers});
- if(origin&&origin!==FRONTEND)return new Response("Forbidden",{status:403,headers});
  try{const response=await route(req,env);for(const [k,v] of Object.entries(headers))response.headers.set(k,v);return response}catch(e){const response=json({error:e instanceof HttpError?e.message:"En serverfejl opstod. Prøv igen senere."},e.status||500);for(const [k,v] of Object.entries(headers))response.headers.set(k,v);return response}
 }};
